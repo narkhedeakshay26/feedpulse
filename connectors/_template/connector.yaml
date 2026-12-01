@@ -1,0 +1,89 @@
+# ─────────────────────────────────────────────────────────────────────────────────────────
+#  connector.yaml — everything feedpulse needs to watch ONE integration across all tenants.
+#
+#  Fill it in top to bottom. Each section answers one question:
+#    inventory  → which tenants SHOULD have this connector?
+#    runtime    → where do the pollers run, and which instance belongs to which tenant?
+#    cycle      → how does a poller's log show one poll cycle starting, ending, failing?
+#    sink       → where do the records land, and how do I recognise this connector's records?
+#
+#  ${VAR} and ${VAR:-default} are replaced from the environment. Keep secrets in env vars.
+#  Check your work at any time with:   feedpulse validate __NAME__
+# ─────────────────────────────────────────────────────────────────────────────────────────
+
+name: __NAME__                     # 2-30 chars, a-z 0-9 '-'. Used in metric labels and dashboard URLs.
+display_name: "__NAME__"           # Free text shown in Grafana, e.g. "Acme EDR — alerts".
+
+poll_interval_seconds: 600         # How often ONE poller runs a cycle. Copy it from the poller's config.
+# stall_after_seconds: 1500        # No completed cycle for this long = STALLED. Default 2.5 × interval.
+
+# ── 1. INVENTORY: who should be running ─────────────────────────────────────────────────
+# Without it feedpulse can't find NOT DEPLOYED tenants or ORPHAN pollers. Use type: none to skip.
+inventory:
+  type: file                       # file | http | none
+  path: ${FEEDPULSE_INVENTORY:-inventory.yaml}   # type: file — YAML or JSON
+  # url: https://registry.example.com/api/tenants  # type: http
+  # headers: { Authorization: "Bearer ${REGISTRY_TOKEN}" }
+  # pagination: { limit_param: limit, offset_param: offset, page_size: 100 }   # pages until a short page
+  items_path: tenants              # dotted path to the list of tenants in the document ("" = the document is the list)
+  tenant_id: id                    # field holding the tenant id. MUST equal what runtime.match and sink.tenant_path give.
+  name: name                       # field holding a human-readable name
+  enabled_when:                    # which tenants should run THIS connector
+    field: integrations
+    contains: __NAME__             # contains | equals | present: true
+  ready_when:                      # optional: are credentials / consent in place? (splits NOT DEPLOYED by owner)
+    field: credentials
+    contains: __NAME__
+  # refresh_seconds: 300
+
+# ── 2. RUNTIME: where the pollers run ───────────────────────────────────────────────────
+runtime:
+  type: docker                     # docker | kubernetes | systemd
+  # The instance name (container / pod / unit) → tenant id. Needs a named group "tenant".
+  # Kubernetes pods carry suffixes, e.g.  '^__NAME__-(?P<tenant>[a-z0-9-]+)-[a-z0-9]+-[a-z0-9]+$'
+  match: '^__NAME__-(?P<tenant>[a-z0-9-]+)$'
+  # poll_seconds: 30               # how often to list instances and read new log lines
+  # log_window_seconds: 86400      # replayed on start, so 24 h stats are right immediately
+  # docker:     { socket: /var/run/docker.sock }        # or { url: http://docker-socket-proxy:2375 }
+  # kubernetes: { namespace: pollers, container: poller } # in-cluster service account by default
+  #             # api / token_file / ca_file for out-of-cluster use
+  # systemd:    {}                                      # reads systemctl + journalctl on this host
+
+# ── 3. CYCLE: how a poll cycle looks in the log ─────────────────────────────────────────
+# Open one poller's log, find ONE full cycle, and copy the exact text that marks its start and end.
+# Patterns are Python regular expressions, case-sensitive (prefix with (?i) to ignore case).
+cycle:
+  start: 'Starting cycle'
+  end: 'Cycle finished'
+  # error: '\[(ERROR|CRITICAL)\]'   # a line that fails the current cycle. The default covers
+  #                                 # [ERROR] / level=error / Python tracebacks.
+  # fetched: 'fetched (?P<n>\d+)'   # optional: count the poller reports per cycle
+  # sent: 'sent (?P<n>\d+)'         # optional
+
+# ── 4. SINK: where the records land ─────────────────────────────────────────────────────
+sink:
+  type: kafka
+  bootstrap: ${KAFKA_BOOTSTRAP:-localhost:9092}     # comma-separated
+  topics: [__NAME__.events]                       # one or more topics
+  # Shared topic? Say how to recognise THIS connector's records. Dedicated topic? delete filter.
+  filter: { path: meta.source, equals: __NAME__ }  # or { path: ..., in: [a, b] }
+  tenant_path: meta.tenant         # dotted path to the tenant id, or "@key" for the Kafka message key
+  # record_id_path: alert.id       # optional: count unique items (an alert updated 5 times counts once)
+  # dimensions:                    # optional, up to 3: dashboard breakdowns
+  #   severity: alert.severity
+  # summary_fields:                # optional: what goes to Loki per record. NEVER payloads or personal data.
+  #   severity: alert.severity
+  #   title: alert.title
+  # window_hours: 25
+  # security:                      # SSL / SASL, passed to the Kafka client
+  #   protocol: SSL
+  #   cafile: /etc/feedpulse/kafka/ca.pem
+  #   certfile: /etc/feedpulse/kafka/client.pem
+  #   keyfile: /etc/feedpulse/kafka/client.key
+
+# ── 5. OPTIONAL ─────────────────────────────────────────────────────────────────────────
+# exclude:
+#   tenants: [internal-test]       # test tenants: dropped from metrics, logs and alerts
+# alerts:
+#   enabled: true
+#   for: 20m                       # how long a tenant must stay unhealthy before the alert fires

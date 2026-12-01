@@ -1,0 +1,152 @@
+# feedpulse demo: a fake connector fleet with every failure mode, plus the monitoring stack.
+#   make demo     → http://localhost:3000 (Grafana, anonymous viewer; admin/admin)
+#   make status   → the verdict table in the terminal
+#   make alerts   → notifications as they fire and resolve
+name: feedpulse-demo
+
+x-poller: &poller
+  build: ./demo/poller
+  image: feedpulse-demo-poller:local
+  depends_on: [redpanda]
+  restart: unless-stopped
+
+x-env-a: &env-a
+  KAFKA_BOOTSTRAP: redpanda:9092
+  INTERVAL: "30"
+  CONNECTOR: edr-vendor-a
+  PROFILE: a
+  TOPIC: detections.edr
+
+x-env-b: &env-b
+  KAFKA_BOOTSTRAP: redpanda:9092
+  INTERVAL: "30"
+  CONNECTOR: saas-audit-b
+  PROFILE: b
+  TOPIC: audit.saas
+
+services:
+  # ── the stream ──────────────────────────────────────────────────────────────────────
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.2.7
+    command:
+      - redpanda
+      - start
+      - --mode dev-container
+      - --smp 1
+      - --memory 512M
+      - --kafka-addr internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr internal://redpanda:9092,external://localhost:19092
+    ports: ["19092:19092"]
+
+  # ── connector 1: EDR Vendor A (shared topic detections.edr) ──────────────────────────
+  poller-edr-a-acme:
+    <<: *poller
+    container_name: poller-edr-a-acme
+    environment: { <<: *env-a, TENANT: acme, MODE: healthy }
+  poller-edr-a-globex:
+    <<: *poller
+    container_name: poller-edr-a-globex
+    environment: { <<: *env-a, TENANT: globex, MODE: quiet }
+  poller-edr-a-initech:
+    <<: *poller
+    container_name: poller-edr-a-initech
+    environment: { <<: *env-a, TENANT: initech, MODE: permission }
+  poller-edr-a-northwind:
+    <<: *poller
+    container_name: poller-edr-a-northwind
+    restart: "no"                       # crashes after 3 cycles and stays down
+    environment: { <<: *env-a, TENANT: northwind, MODE: crash }
+  poller-edr-a-sandbox:
+    <<: *poller
+    container_name: poller-edr-a-sandbox
+    environment: { <<: *env-a, TENANT: sandbox, MODE: permission }   # excluded: must never alert
+  noise-other-vendor:                   # another vendor writing to the same topic
+    <<: *poller
+    container_name: noise-other-vendor
+    environment: { <<: *env-a, TENANT: acme, MODE: noise }
+
+  # ── connector 2: SaaS Vendor B (dedicated topic audit.saas) ──────────────────────────
+  poller-audit-b-acme:
+    <<: *poller
+    container_name: poller-audit-b-acme
+    environment: { <<: *env-b, TENANT: acme, MODE: healthy }
+  poller-audit-b-northwind:
+    <<: *poller
+    container_name: poller-audit-b-northwind
+    environment: { <<: *env-b, TENANT: northwind, MODE: throttled }
+  poller-audit-b-riverbend:
+    <<: *poller
+    container_name: poller-audit-b-riverbend
+    environment: { <<: *env-b, TENANT: riverbend, MODE: quiet }
+  poller-audit-b-oldco:                 # not in the inventory any more
+    <<: *poller
+    container_name: poller-audit-b-oldco
+    environment: { <<: *env-b, TENANT: oldco, MODE: healthy }
+
+  # ── feedpulse ───────────────────────────────────────────────────────────────────────
+  feedpulse:
+    build: .
+    image: feedpulse:local
+    # root only to read the Docker socket. In production put a read-only socket proxy in
+    # front of it (docs/operations.md) and drop this line.
+    user: root
+    command: ["run"]
+    environment:
+      KAFKA_BOOTSTRAP: redpanda:9092
+      FEEDPULSE_INVENTORY: /etc/feedpulse/inventory.yaml
+      FEEDPULSE_LOKI_URL: http://loki:3100
+      FEEDPULSE_STATE_DIR: /var/lib/feedpulse
+    volumes:
+      - ./connectors:/app/connectors:ro
+      - ./demo/inventory.yaml:/etc/feedpulse/inventory.yaml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - feedpulse-state:/var/lib/feedpulse
+    ports: ["9464:9464"]
+    depends_on: [redpanda, loki]
+    restart: unless-stopped
+
+  render:                               # one-shot: writes Grafana provisioning from the connector packs
+    image: feedpulse:local
+    build: .
+    user: root
+    command: ["render", "--out", "/rendered", "--receiver", "${FEEDPULSE_RECEIVER:-webhook}",
+              "--webhook-url", "http://alert-sink:8080/alerts"]
+    volumes:
+      - ./connectors:/app/connectors:ro
+      - rendered:/rendered
+    restart: "no"
+
+  # ── monitoring stack ────────────────────────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    volumes: ["./demo/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["9090:9090"]
+
+  loki:
+    image: grafana/loki:3.1.1
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    environment:
+      GF_PATHS_PROVISIONING: /rendered/provisioning
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /rendered/dashboards/overview.json
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+    volumes: ["rendered:/rendered:ro"]
+    ports: ["3000:3000"]
+    depends_on:
+      render: { condition: service_completed_successfully }
+      prometheus: { condition: service_started }
+      loki: { condition: service_started }
+
+  alert-sink:                           # prints notifications; swap for Slack with FEEDPULSE_RECEIVER=slack
+    image: python:3.12-slim
+    command: ["python", "-u", "/sink.py"]
+    volumes: ["./demo/alert-sink/sink.py:/sink.py:ro"]
+
+volumes:
+  feedpulse-state:
+  rendered:

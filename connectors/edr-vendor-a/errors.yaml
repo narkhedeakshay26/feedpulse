@@ -1,0 +1,8 @@
+# Vendor A speaks plain HTTP errors (403, 429), which the built-in rules already understand.
+# One extra rule for its consent message, so it is classed as a customer-side token problem.
+
+include_defaults: true
+
+rules:
+  - cause: token
+    match: 'no longer authorized for this tenant'

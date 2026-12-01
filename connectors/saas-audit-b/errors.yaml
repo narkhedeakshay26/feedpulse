@@ -1,0 +1,11 @@
+# Vendor B never says "429" or "403". It has its own words, so the built-in rules would call
+# these "other". Two rules fix that.
+#   feedpulse classify saas-audit-b 'level=error msg="QuotaExhausted: daily API budget used"'
+
+include_defaults: true
+
+rules:
+  - cause: throttled
+    match: 'QuotaExhausted'
+  - cause: token
+    match: 'ConsentMissing|GrantRevoked'

@@ -1,0 +1,46 @@
+# Demo tenant inventory. In real life: your customer registry, CMDB or tenant API (inventory.type: http).
+# integrations = which connectors the tenant bought; credentials = which ones have working credentials/consent.
+# All names are fictional.
+
+tenants:
+  - id: acme
+    name: Acme Retail
+    integrations: [edr-vendor-a, saas-audit-b]
+    credentials:  [edr-vendor-a, saas-audit-b]
+
+  - id: globex
+    name: Globex Logistics
+    integrations: [edr-vendor-a]
+    credentials:  [edr-vendor-a]
+
+  - id: initech
+    name: Initech Health
+    integrations: [edr-vendor-a]
+    credentials:  [edr-vendor-a]
+
+  - id: northwind
+    name: Northwind Foods
+    integrations: [edr-vendor-a, saas-audit-b]
+    credentials:  [edr-vendor-a, saas-audit-b]
+
+  - id: blueharbor           # bought EDR, credentials ready, nobody deployed the poller
+    name: Blue Harbor Bank
+    integrations: [edr-vendor-a]
+    credentials:  [edr-vendor-a]
+
+  - id: pinevalley           # bought EDR, admin never granted consent
+    name: Pine Valley Schools
+    integrations: [edr-vendor-a]
+    credentials:  []
+
+  - id: riverbend
+    name: Riverbend Clinics
+    integrations: [saas-audit-b]
+    credentials:  [saas-audit-b]
+
+  - id: sandbox              # internal test tenant, excluded in edr-vendor-a/connector.yaml
+    name: Internal Sandbox
+    integrations: [edr-vendor-a]
+    credentials:  [edr-vendor-a]
+
+# "oldco" is deliberately missing: a former customer whose audit poller is still running (ORPHAN).

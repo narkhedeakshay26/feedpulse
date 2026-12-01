@@ -1,0 +1,39 @@
+# Demo connector 2 of 2: a SaaS audit-log API with a different log style, its own error
+# vocabulary and a record shape that needs Python. Three files: this one, errors.yaml, hooks.py.
+# Nothing in feedpulse's core changed to support it.
+
+name: saas-audit-b
+display_name: "SaaS Vendor B — audit log"
+poll_interval_seconds: 30
+stall_after_seconds: 90
+
+inventory:
+  type: file
+  path: ${FEEDPULSE_INVENTORY:-demo/inventory.yaml}
+  items_path: tenants
+  tenant_id: id
+  name: name
+  enabled_when: { field: integrations, contains: saas-audit-b }
+  ready_when:   { field: credentials,  contains: saas-audit-b }
+
+runtime:
+  type: docker
+  match: '^poller-audit-b-(?P<tenant>[a-z0-9-]+)$'
+
+cycle:                             # logfmt:  ts=... level=info tenant=acme msg="poll begin"
+  start: 'msg="poll begin"'
+  end: 'msg="poll done"'
+  error: '\blevel=error\b'
+  fetched: 'pulled (?P<n>\d+) events'
+  sent: 'published (?P<n>\d+)'
+
+sink:
+  type: kafka
+  bootstrap: ${KAFKA_BOOTSTRAP:-localhost:19092}
+  topics: [audit.saas]             # dedicated topic: no filter needed
+  # tenant, record id and Loki summary come from hooks.py (nested envelope, composite id)
+  dimensions:
+    app: event.app
+
+alerts:
+  for: 2m

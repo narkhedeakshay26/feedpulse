@@ -1,0 +1,41 @@
+# Least privilege for feedpulse's kubernetes runtime: read pods and pod logs in the pollers'
+# namespace. Nothing else: no secrets, no exec, no delete, no other namespaces.
+#
+#   kubectl apply -f deploy/kubernetes/rbac.yaml
+#   SA=system:serviceaccount:pollers:feedpulse
+#   kubectl auth can-i list pods -n pollers --as=$SA                    # yes
+#   kubectl auth can-i get pods --subresource=log -n pollers --as=$SA   # yes
+#   kubectl auth can-i delete pods -n pollers --as=$SA                  # no
+#   kubectl auth can-i list secrets -n pollers --as=$SA                 # no
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: feedpulse
+  namespace: pollers
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: feedpulse-read
+  namespace: pollers
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: feedpulse-read
+  namespace: pollers
+subjects:
+  - kind: ServiceAccount
+    name: feedpulse
+    namespace: pollers
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: feedpulse-read

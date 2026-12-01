@@ -1,0 +1,28 @@
+# ─────────────────────────────────────────────────────────────────────────────────────────
+#  errors.yaml — turns this vendor's error text into a failure cause, so every failing tenant
+#  gets the right OWNER: who has to act.
+#
+#    cause        owner      use it for
+#    permission   customer   401/403, missing scope, revoked role
+#    token        customer   token request failed, consent missing or withdrawn
+#    throttled    vendor     429, quota, rate limit
+#    api          vendor     5xx, timeouts, vendor outage
+#    sink         platform   could not write to Kafka
+#    inventory    platform   tenant/credential lookup failed
+#    other        platform   anything not matched (investigate)
+#
+#  How to fill it:
+#    1. Collect the distinct error lines of this poller (a week of logs is a good sample).
+#    2. For each, ask "who has to fix this?" and pick the cause.
+#    3. Write the shortest pattern that matches it. Rules are tried top to bottom, first match wins,
+#       and matching ignores case.
+#    4. Check each line:   feedpulse classify __NAME__ "the exact log line"
+# ─────────────────────────────────────────────────────────────────────────────────────────
+
+include_defaults: true   # after your rules, also try the built-in ones (401/403, 429, 5xx, kafka ...)
+
+rules: []
+#  - cause: throttled
+#    match: 'QuotaExceeded|daily limit reached'
+#  - cause: token
+#    match: 'consent (was )?(revoked|missing)'

@@ -1,0 +1,28 @@
+# feedpulse on a VM, e.g. next to systemd-based pollers (runtime.type: systemd).
+#   sudo useradd --system --groups systemd-journal feedpulse    # journal read access, nothing more
+#   sudo python3 -m venv /opt/feedpulse && sudo /opt/feedpulse/bin/pip install /path/to/feedpulse
+#   sudo cp -r connectors /etc/feedpulse/connectors
+#   sudo cp deploy/systemd/feedpulse.service /etc/systemd/system/ && sudo systemctl enable --now feedpulse
+[Unit]
+Description=feedpulse per-tenant feed health exporter
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=feedpulse
+EnvironmentFile=-/etc/feedpulse/env
+Environment=FEEDPULSE_CONNECTORS_DIR=/etc/feedpulse/connectors
+Environment=FEEDPULSE_STATE_DIR=/var/lib/feedpulse
+StateDirectory=feedpulse
+ExecStart=/opt/feedpulse/bin/feedpulse run
+Restart=on-failure
+RestartSec=10
+# A monitor must stay cheap: hard caps.
+CPUQuota=20%
+MemoryMax=256M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

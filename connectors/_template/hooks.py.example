@@ -1,0 +1,36 @@
+"""hooks.py: OPTIONAL Python for record shapes that YAML paths can't express.
+
+Rename this file to hooks.py only if you need it. Define only the functions you need; any
+function defined here wins over the matching connector.yaml setting.
+
+Every function gets one decoded record (a dict) and must be fast and never raise. Return
+None when you can't answer.
+
+    accept(record)    -> bool        is this record from this connector?      (replaces sink.filter)
+    tenant(record)    -> str | None  tenant id                                (replaces sink.tenant_path)
+    record_id(record) -> str | None  id used to count unique items            (replaces sink.record_id_path)
+    summary(record)   -> dict        fields for the Loki line, NO payloads    (replaces sink.summary_fields)
+"""
+
+
+def accept(record):
+    # Example: two fields together identify the source.
+    return record.get("source") == "__NAME__" and record.get("type") in ("alert", "incident")
+
+
+def tenant(record):
+    # Example: tenant id is nested and needs normalising.
+    org = (record.get("envelope") or {}).get("org") or {}
+    return str(org.get("id")).lower() if org.get("id") else None
+
+
+def record_id(record):
+    # Example: no single id field, so build a stable one.
+    event = record.get("event") or {}
+    return f"{event.get('app')}:{record.get('seq')}" if record.get("seq") is not None else None
+
+
+def summary(record):
+    # Example: pick a few safe fields. Never user names, IPs, message bodies or evidence.
+    event = record.get("event") or {}
+    return {"app": event.get("app"), "action": event.get("action")}

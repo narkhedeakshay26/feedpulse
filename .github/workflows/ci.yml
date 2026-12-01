@@ -1,0 +1,21 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - name: unit tests
+        run: python -m pytest -q
+      - name: every connector pack loads and renders
+        run: python -m feedpulse render --out build/grafana
+      - name: image builds
+        run: docker build -t feedpulse:ci .

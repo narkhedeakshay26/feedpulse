@@ -1,0 +1,46 @@
+# feedpulse inside the cluster, next to the pollers. Connector packs come from a ConfigMap:
+#   kubectl -n pollers create configmap feedpulse-connectors --from-file=connectors/<name>/ ...
+# (one ConfigMap per pack, mounted at /app/connectors/<name>), or bake them into your own image.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: feedpulse
+  namespace: pollers
+spec:
+  replicas: 1                       # one instance: every replica would read the same data
+  selector:
+    matchLabels: { app: feedpulse }
+  template:
+    metadata:
+      labels: { app: feedpulse }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9464"
+    spec:
+      serviceAccountName: feedpulse
+      containers:
+        - name: feedpulse
+          image: ghcr.io/your-org/feedpulse:0.1.0
+          args: ["run"]
+          env:
+            - { name: KAFKA_BOOTSTRAP, value: "kafka-0.kafka:9092,kafka-1.kafka:9092" }
+            - { name: FEEDPULSE_LOKI_URL, value: "http://loki.monitoring:3100" }
+            - { name: FEEDPULSE_STATE_DIR, value: "/var/lib/feedpulse" }
+          ports: [{ containerPort: 9464, name: metrics }]
+          resources:
+            requests: { cpu: 20m, memory: 64Mi }
+            limits: { cpu: 200m, memory: 256Mi }
+          readinessProbe:
+            httpGet: { path: /healthz, port: metrics }
+          volumeMounts:
+            - { name: connectors, mountPath: /app/connectors/edr-vendor-a }
+            - { name: state, mountPath: /var/lib/feedpulse }
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+      volumes:
+        - name: connectors
+          configMap: { name: feedpulse-connector-edr-vendor-a }
+        - name: state
+          emptyDir: {}

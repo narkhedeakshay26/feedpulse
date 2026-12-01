@@ -1,0 +1,49 @@
+# Demo connector 1 of 2: an EDR alerts API, polled once per tenant, writing to a SHARED topic.
+# Two files only (connector.yaml + errors.yaml): the record shape is simple enough for YAML paths.
+
+name: edr-vendor-a
+display_name: "EDR Vendor A — alerts"
+poll_interval_seconds: 30          # demo pollers are fast so states change within minutes
+stall_after_seconds: 90
+
+inventory:
+  type: file
+  path: ${FEEDPULSE_INVENTORY:-demo/inventory.yaml}
+  items_path: tenants
+  tenant_id: id
+  name: name
+  enabled_when: { field: integrations, contains: edr-vendor-a }
+  ready_when:   { field: credentials,  contains: edr-vendor-a }
+
+runtime:
+  type: docker
+  match: '^poller-edr-a-(?P<tenant>[a-z0-9-]+)$'
+
+cycle:                             # log lines look like:  2026-01-01T10:00:00.000+00:00 [acme] [INFO] cycle start
+  start: 'cycle start'
+  end: 'cycle end'
+  fetched: 'fetched (?P<n>\d+) alerts'
+  sent: 'sent (?P<n>\d+) records'
+
+sink:
+  type: kafka
+  bootstrap: ${KAFKA_BOOTSTRAP:-localhost:19092}
+  topics: [detections.edr]         # shared with another vendor in the demo: the filter matters
+  filter: { path: meta.source, equals: edr-vendor-a }
+  tenant_path: meta.tenant
+  record_id_path: alert.id         # the poller re-sends an alert when it's updated
+  dimensions:
+    severity: alert.severity
+    product: alert.product
+  summary_fields:
+    id: alert.id
+    severity: alert.severity
+    status: alert.status
+    product: alert.product
+    title: alert.title
+
+exclude:
+  tenants: [sandbox]               # internal test tenant: never alert on it
+
+alerts:
+  for: 2m                          # demo only; 20m in production avoids paging on one bad cycle
