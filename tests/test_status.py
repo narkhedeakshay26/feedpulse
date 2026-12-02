@@ -28,6 +28,9 @@ def row(**overrides):
     ({"deployed": False, "running": False}, "not_deployed", 0, "platform"),
     ({"deployed": False, "running": False, "ready": False}, "not_deployed", 0, "customer"),
     ({"deployed": False, "running": False, "expected": False}, "orphan", 0, "platform"),
+    # inventory never loaded + tenant seen only in the stream: not an orphan, not an alert
+    ({"deployed": False, "running": False, "expected": None, "ready": None, "started_at": None,
+      "last_cycle_end": None, "last_cycle_cause": None, "records_24h": 5}, "starting", 0, "-"),
 ])
 def test_decide(overrides, state, code, owner):
     got_state, got_code, reason, got_owner = decide(row(**overrides), NOW, STALL)

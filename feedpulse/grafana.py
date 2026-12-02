@@ -163,8 +163,9 @@ HEADER = """\
 **runtime** (is the poller alive and do its cycles succeed) and the **stream** (did records land).
 
 `FLOWING` cycles OK + data · `QUIET` cycles OK, no data — *a quiet tenant, not a fault* · `FAILING` last cycle
-failed (see Result / Owner) · `STALLED` no cycle in {stall} · `DOWN` poller not running · `NOT DEPLOYED`
-enabled but no poller · `ORPHAN` poller or data with no inventory entry."""
+failed (see Result / Owner) · `STALLED` no cycle in {stall} · `DOWN` poller not running · `STARTING` first
+cycle (or first inventory load) pending · `NOT DEPLOYED` enabled but no poller · `ORPHAN` poller or data with
+no inventory entry."""
 
 
 def connector_dashboard(c: Connector) -> dict:

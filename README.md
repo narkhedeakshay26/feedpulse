@@ -106,7 +106,7 @@ most of the false alarms that feed monitoring usually produces.
 |---|---|---|---|
 | `FLOWING` | Cycles succeed and records are landing | – | no |
 | `QUIET` | Cycles succeed, no records in 24 h. **A quiet tenant, not a fault** | – | no |
-| `STARTING` | Poller (re)started recently; first cycle not finished yet | – | no |
+| `STARTING` | Poller (re)started recently and its first cycle hasn't finished, **or** the inventory hasn't loaded yet and the tenant is seen only in the stream | – | no |
 | `FAILING` | Last cycle failed. The **cause** says why (below) | depends on cause | **yes** |
 | `STALLED` | Poller running but no cycle completed in the stall window (hung) | platform | **yes** |
 | `DOWN` | Poller deployed but not running (crashed, exited, not ready) | platform | **yes** |
@@ -339,7 +339,7 @@ Exposed on `:9464/metrics`. All tenant series carry `connector` and `tenant` lab
 | **Loki gets summaries only** (`summary_fields` / `summary()`), never payloads | Alert and audit payloads contain user names, IPs and evidence | Less detail in Loki; go to the source for forensics |
 | Loki pushes batched at about **1 MB** | Loki rejects gRPC messages over 4 MB by default | — |
 | Inventory: retry with backoff, **keep last known** on failure | Inventory APIs fail under bursts; one bad call must not mark everyone ORPHAN | Stale by up to one refresh |
-| Unknown inventory never yields `ORPHAN` | Fail safe: no false offboarding signals | — |
+| Unknown inventory never yields `ORPHAN` (a stream-only tenant shows `STARTING` until it loads) | Fail safe: no false offboarding signals | A real orphan shows up one inventory load later |
 | One process, three threads per connector | Tiny footprint (tens of MB); runs on any monitoring VM | Not horizontally sharded (yet) |
 | Dashboards + alerts **generated** from packs | Adding a connector adds its dashboard and alerts with no hand edits | Grafana changes go through `render` |
 

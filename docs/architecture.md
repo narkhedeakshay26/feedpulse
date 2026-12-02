@@ -55,6 +55,7 @@ cycle would be wrong. Cycles older than 24 h are pruned.
 flowchart TD
     A{deployed?} -- no --> A1{expected?}
     A1 -- yes --> ND[NOT DEPLOYED<br/>owner: customer if not ready, else platform]
+    A1 -- unknown --> SG0[STARTING<br/>inventory not loaded yet]
     A1 -- no --> OR1[ORPHAN]
     A -- yes --> B{expected = no?}
     B -- yes --> OR2[ORPHAN]
@@ -74,7 +75,9 @@ flowchart TD
 Two fail-safe rules:
 
 - **Unknown inventory** (it has never loaded) → `expected = unknown`, which never produces `ORPHAN`.
-  A registry outage must not look like mass offboarding.
+  A tenant with a poller is judged on its runtime as usual; a tenant seen only in the stream (no
+  poller, so nothing else to go on) is `STARTING` with the reason "inventory not loaded yet" until the
+  inventory loads. A registry outage must not look like mass offboarding.
 - **A process that just started** gets one stall window of grace (`STARTING`) before `STALLED` can fire.
 
 ## Why the alert value carries the cause

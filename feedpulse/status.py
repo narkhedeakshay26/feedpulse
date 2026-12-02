@@ -54,6 +54,9 @@ def decide(row: dict[str, Any], now: float, stall_after: float) -> tuple[str, in
             if row.get("ready") is False:
                 return "not_deployed", ALERT_OK, "enabled in the inventory; credentials or consent missing", "customer"
             return "not_deployed", ALERT_OK, "enabled in the inventory and ready; no poller running", "platform"
+        if expected is None:
+            # Inventory has never loaded: a stream-only tenant can't be told apart from an offboarded one yet.
+            return "starting", ALERT_OK, "inventory not loaded yet; can't classify a tenant seen only in the stream", "-"
         return "orphan", ALERT_OK, "data in the stream but no poller and no inventory entry", "platform"
 
     if expected is False:
